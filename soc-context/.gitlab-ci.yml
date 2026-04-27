@@ -1,0 +1,52 @@
+# SOC Context Library — CI Pipeline
+# Runs on every MR to develop and every push to main.
+
+stages:
+  - validate
+  - release
+
+validate:header-contracts:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - pip install -q pyyaml
+    - python scripts/validate_contracts.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+validate:composition-refs:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - python scripts/validate_refs.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+validate:credential-scan:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - python scripts/credential_scan.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+release:tag:
+  stage: release
+  image: alpine/git
+  script:
+    - |
+      VERSION=$(echo "$CI_COMMIT_MESSAGE" | grep -oP '\[release \Kv[\d.]+(?=\])')
+      if [ -n "$VERSION" ]; then
+        git tag "context-$VERSION"
+        git push origin "context-$VERSION"
+        echo "Tagged context-$VERSION"
+      else
+        echo "No release tag in commit message, skipping."
+      fi
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'

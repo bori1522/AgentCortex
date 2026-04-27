@@ -1,0 +1,4 @@
+[submodule ".claude"]
+	path = .claude
+	url = git@gitlab.internal:soc/soc-context.git
+	branch = main

@@ -1,0 +1,82 @@
+# SOC Project CI Pipeline
+# Validates both the shared submodule context and project-local extensions.
+
+stages:
+  - validate
+  - test
+  - deploy
+
+variables:
+  SHARED_CONTEXT_DIR: ".claude"
+  LOCAL_CONTEXT_DIR: ".claude-local"
+
+# ─────────────────────────────────────────
+# Validate shared context submodule is initialized
+# ─────────────────────────────────────────
+validate:submodule:
+  stage: validate
+  image: alpine/git
+  script:
+    - |
+      if [ ! -f ".claude/CLAUDE.md" ]; then
+        echo "❌ soc-context submodule not initialized."
+        echo "Run: git submodule update --init --recursive"
+        exit 1
+      fi
+      echo "✅ soc-context submodule present."
+      echo "Pinned to: $(cd .claude && git describe --tags 2>/dev/null || git rev-parse --short HEAD)"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ─────────────────────────────────────────
+# Run soc-context validation scripts against shared context
+# ─────────────────────────────────────────
+validate:shared-context:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - python .claude/scripts/validate_contracts.py
+    - python .claude/scripts/validate_refs.py
+    - python .claude/scripts/credential_scan.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+# ─────────────────────────────────────────
+# Validate local extensions follow the same contracts
+# ─────────────────────────────────────────
+validate:local-extensions:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - |
+      python -c "
+      import os, sys
+      local_dir = '.claude-local'
+      errors = []
+      for root, dirs, files in os.walk(local_dir):
+          for fname in files:
+              if not fname.endswith('.md'):
+                  continue
+              fpath = os.path.join(root, fname)
+              with open(fpath) as f:
+                  content = f.read()
+              # Basic credential scan on local files too
+              import re
+              cred_patterns = [
+                  re.compile(r'(?i)(password|token|secret)\s*[:=]\s*[\"\']\S{8,}'),
+                  re.compile(r'-----BEGIN.*PRIVATE KEY-----'),
+              ]
+              for pat in cred_patterns:
+                  if pat.search(content):
+                      errors.append(f'Possible credential in {fpath}')
+      if errors:
+          for e in errors: print(f'❌ {e}')
+          sys.exit(1)
+      print('✅ Local extensions clean.')
+      "
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'

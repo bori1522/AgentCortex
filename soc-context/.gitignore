@@ -1,0 +1,30 @@
+# Never commit secrets
+.env
+*.env
+.env.*
+secrets/
+credentials/
+*.key
+*.pem
+*.p12
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python (for validation scripts)
+__pycache__/
+*.pyc
+.venv/
+
+# CI artifacts
+.ci_cache/
+
+# Generated environment files — regenerate with scripts/survey.py
+splunk-infra-seed.md
